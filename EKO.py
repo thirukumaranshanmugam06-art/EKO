@@ -1,4 +1,6 @@
+
 import streamlit as st
+import json
 import pandas as pd
 import numpy as np
 import ee
@@ -45,15 +47,30 @@ EE_PROJECT = "forest-early-warning-system"
 def initialize_earth_engine():
 
     try:
+        # Streamlit Cloud: use the service-account JSON stored in
+        # Streamlit Secrets. The secret is never committed to GitHub.
+        if "EE_SERVICE_ACCOUNT_JSON" in st.secrets:
+            key_data = st.secrets["EE_SERVICE_ACCOUNT_JSON"]
+            key_info = json.loads(key_data)
+            service_account = key_info["client_email"]
 
-        ee.Initialize(
-            project=EE_PROJECT
-        )
+            credentials = ee.ServiceAccountCredentials(
+                service_account,
+                key_data=key_data
+            )
 
+            ee.Initialize(
+                credentials=credentials,
+                project=EE_PROJECT
+            )
+
+            return True, ""
+
+        # Local development: use the normal Earth Engine login.
+        ee.Initialize(project=EE_PROJECT)
         return True, ""
 
     except Exception as e:
-
         return False, str(e)
 
 
@@ -4274,8 +4291,7 @@ def show_resource_selection(resource):
     )
 
     if not ee_ready:
-        st.warning("Earth Engine is not connected yet.")
-        st.code("python -c \"import ee; ee.Authenticate()\"")
+        st.warning("Earth Engine is not connected yet. Add the EKO Earth Engine service-account secret in Streamlit Cloud settings, then refresh the app.")
 
     c1, c2, c3 = st.columns(3)
 
@@ -7699,3 +7715,4 @@ else:
 
     # Existing Forest prediction/analysis dashboard.
     show_dashboard()
+
