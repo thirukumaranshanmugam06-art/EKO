@@ -1,4 +1,4 @@
-EKO_FINAL_EKO_ALL_MODULES_STREAMLIT_EE_AUTH_FIXED.py
+
 
 
 import streamlit as st
@@ -27,7 +27,7 @@ def html(content, *args, **kwargs):
 # ============================================================
 
 st.set_page_config(
-    page_title="EKO | Forest Intelligence",
+    page_title="EKO | Environmental Intelligence",
     page_icon="🌿",
     layout="wide",
     initial_sidebar_state="collapsed"
