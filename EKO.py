@@ -1,3 +1,5 @@
+EKO_FINAL_EKO_ALL_MODULES_STREAMLIT_EE_AUTH_FIXED.py
+
 
 import streamlit as st
 import json
@@ -25,7 +27,7 @@ def html(content, *args, **kwargs):
 # ============================================================
 
 st.set_page_config(
-    page_title="EKO | Environmental Intelligence",
+    page_title="EKO | Forest Intelligence",
     page_icon="🌿",
     layout="wide",
     initial_sidebar_state="collapsed"
@@ -2933,33 +2935,8 @@ class FixedSideBySideLayers(folium.plugins.SideBySideLayers):
 
 
 def get_district_region(district_name):
-    """Return the Tamil Nadu district geometry using the same GAUL source."""
-    districts = ee.FeatureCollection(
-        "FAO/GAUL/2015/level2"
-    )
-
-    tamil_nadu = districts.filter(
-        ee.Filter.And(
-            ee.Filter.eq("ADM0_NAME", "India"),
-            ee.Filter.eq("ADM1_NAME", "Tamil Nadu")
-        )
-    )
-
-    district = (
-        tamil_nadu
-        .filter(ee.Filter.eq("ADM2_NAME", district_name))
-        .first()
-    )
-
-    if district is None:
-        raise ValueError(f"District '{district_name}' was not found.")
-
-    info = district.getInfo()
-
-    if info is None:
-        raise ValueError(f"District '{district_name}' was not found.")
-
-    return district.geometry()
+    """Return the Tamil Nadu district geometry using the shared robust lookup."""
+    return _get_tn_district_feature(district_name).geometry()
 
 
 def get_year_ndvi_image(region, year):
@@ -3169,8 +3146,8 @@ def create_real_ndvi_side_by_side_map(
 WATER_THRESHOLD = 0.50
 
 
-def get_water_region(district_name):
-    """Return the Tamil Nadu district geometry used by EKO."""
+def _get_tn_district_feature(district_name):
+    """Find a Tamil Nadu GAUL district robustly, including name variants."""
     districts = ee.FeatureCollection("FAO/GAUL/2015/level2")
 
     tamil_nadu = districts.filter(
@@ -3180,20 +3157,58 @@ def get_water_region(district_name):
         )
     )
 
-    district = (
-        tamil_nadu
-        .filter(ee.Filter.eq("ADM2_NAME", district_name))
-        .first()
-    )
+    # First try the exact name used by the UI.
+    exact = tamil_nadu.filter(
+        ee.Filter.eq("ADM2_NAME", district_name)
+    ).first()
 
-    info = district.getInfo()
+    exact_info = exact.getInfo()
+    if exact_info is not None:
+        return exact
 
-    if info is None:
-        raise ValueError(
-            f"District '{district_name}' was not found."
+    # Fallback: compare normalized names client-side. This handles minor
+    # naming differences between the UI list and the GAUL boundary dataset.
+    names = tamil_nadu.aggregate_array("ADM2_NAME").distinct().getInfo() or []
+
+    def normalize(value):
+        return "".join(
+            ch.lower() for ch in str(value)
+            if ch.isalnum()
         )
 
-    return district.geometry()
+    wanted = normalize(district_name)
+    aliases = {
+        "ariyalur": {"ariyalur"},
+        "chengalpattu": {"chengalpattu", "chengalpet"},
+        "kallakurichi": {"kallakurichi", "kallakurichy"},
+        "mayiladuthurai": {"mayiladuthurai", "mayavaram"},
+        "tiruvallur": {"tiruvallur", "thiruvallur"},
+        "tiruchirappalli": {"tiruchirappalli", "trichy"},
+        "tirunelveli": {"tirunelveli", "tinnevelly"},
+        "tiruppur": {"tiruppur", "tirupur"},
+        "thoothukudi": {"thoothukudi", "tuticorin"},
+        "kanniyakumari": {"kanniyakumari", "kanyakumari"},
+    }
+
+    accepted = aliases.get(wanted, {wanted})
+    matched = next(
+        (name for name in names if normalize(name) in accepted),
+        None
+    )
+
+    if matched is None:
+        raise ValueError(
+            f"District '{district_name}' was not found in the Tamil Nadu boundary dataset."
+        )
+
+    return tamil_nadu.filter(
+        ee.Filter.eq("ADM2_NAME", matched)
+    ).first()
+
+
+def get_water_region(district_name):
+    """Return the Tamil Nadu district geometry used by EKO."""
+    return _get_tn_district_feature(district_name).geometry()
 
 
 def get_water_probability_image(region, year):
@@ -6639,7 +6654,7 @@ LAND_PALETTE = [
 
 
 def get_land_region(district_name):
-    return get_water_region(district_name)
+    return _get_tn_district_feature(district_name).geometry()
 
 
 def get_land_image(region, year):
@@ -7715,4 +7730,3 @@ else:
 
     # Existing Forest prediction/analysis dashboard.
     show_dashboard()
-
